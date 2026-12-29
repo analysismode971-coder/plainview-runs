@@ -1,0 +1,14 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./run-tests.sh > test-results.txt
+      - uses: analysismode971-coder/plainview-runs@v1
+        if: always()
+        with:
+          name: "${{ github.workflow }} #${{ github.run_number }}"
+          status: ${{ job.status }}
+          result-file: test-results.txt

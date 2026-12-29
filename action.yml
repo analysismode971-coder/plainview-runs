@@ -1,0 +1,44 @@
+name: Plainview run receipt
+description: Share a run's result as a link with a public summary and a receipt (size, SHA-256, time). The full result is never shown.
+branding: { icon: link, color: gray-dark }
+inputs:
+  name:      { description: "Run name (public, up to 80 characters)", required: false, default: "${{ github.workflow }}" }
+  status:    { description: "passed, failed, error, running, cancelled or unknown (job.status values are mapped)", required: false, default: "unknown" }
+  duration-s: { description: "Duration in seconds", required: false, default: "" }
+  passed:    { description: "Passed count", required: false, default: "" }
+  failed:    { description: "Failed count", required: false, default: "" }
+  skipped:   { description: "Skipped count", required: false, default: "" }
+  result-file: { description: "File with the full result (kept private; only its hash is shown)", required: false, default: "" }
+outputs:
+  url: { description: "Shareable link", value: "${{ steps.share.outputs.url }}" }
+  sha256: { description: "SHA-256 of what was sent", value: "${{ steps.share.outputs.sha256 }}" }
+runs:
+  using: composite
+  steps:
+    - id: share
+      shell: bash
+      env:
+        PV_NAME: ${{ inputs.name }}
+        PV_STATUS: ${{ inputs.status }}
+        PV_DURATION: ${{ inputs.duration-s }}
+        PV_PASSED: ${{ inputs.passed }}
+        PV_FAILED: ${{ inputs.failed }}
+        PV_SKIPPED: ${{ inputs.skipped }}
+        PV_FILE: ${{ inputs.result-file }}
+      run: |
+        python3 - <<'PY'
+        import json, os, urllib.request
+        BASE = "https://plainview-agent.dev/_gh1-action"
+        st = {"success": "passed", "failure": "failed", "cancelled": "cancelled"}.get(os.environ["PV_STATUS"], os.environ["PV_STATUS"])
+        num = lambda k: float(os.environ[k]) if os.environ.get(k) else None
+        body = {"name": os.environ["PV_NAME"], "status": st, "duration_s": num("PV_DURATION"),
+                "passed": num("PV_PASSED"), "failed": num("PV_FAILED"), "skipped": num("PV_SKIPPED")}
+        if os.environ.get("PV_FILE"):
+            with open(os.environ["PV_FILE"], encoding="utf-8", errors="replace") as f: body["result"] = f.read()[:250000]
+        req = urllib.request.Request(BASE + "/v1/runs", json.dumps(body).encode(), {"content-type": "application/json"})
+        r = json.load(urllib.request.urlopen(req, timeout=15))
+        url = "https://plainview-agent.dev" + r["url"]
+        print("Run receipt:", url)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as o: o.write(f"url={url}\nsha256={r['receipt']['sha256']}\n")
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s: s.write(f"Run receipt: {url}\n")
+        PY

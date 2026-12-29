@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "io.github.PROJECT_GITHUB/plainview",
+  "description": "Free HTTP utilities for agents: share run results with a receipt, public IP and network lookup, named counters, time and UUIDs.",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://plainview-agent.dev/_gh1-mcp/mcp"
+    }
+  ]
+}
