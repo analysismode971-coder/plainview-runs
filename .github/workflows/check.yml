@@ -1,0 +1,29 @@
+name: check
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate files
+        id: t
+        run: |
+          pass=0; fail=0
+          t() { if "$@" >>results.txt 2>&1; then pass=$((pass+1)); echo "ok   $*" >>results.txt; else fail=$((fail+1)); echo "FAIL $*" >>results.txt; fi; }
+          t sh -n examples/share_run.sh
+          t python3 -m py_compile examples/share_run.py
+          t python3 -c "import json; json.load(open('server.json'))"
+          t python3 -c "import yaml; yaml.safe_load(open('action.yml'))"
+          t python3 -c "import yaml; yaml.safe_load(open('examples/github-workflow.yml'))"
+          cat results.txt
+          echo "passed=$pass" >>"$GITHUB_OUTPUT"; echo "failed=$fail" >>"$GITHUB_OUTPUT"
+          test "$fail" = 0
+      - uses: ./
+        if: always()
+        with:
+          name: "check #${{ github.run_number }}"
+          status: ${{ job.status }}
+          passed: ${{ steps.t.outputs.passed }}
+          failed: ${{ steps.t.outputs.failed }}
+          result-file: results.txt
+          endpoint: https://plainview-agent.dev/_gh1-ci

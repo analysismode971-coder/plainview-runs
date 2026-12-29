@@ -9,6 +9,7 @@ inputs:
   failed:    { description: "Failed count", required: false, default: "" }
   skipped:   { description: "Skipped count", required: false, default: "" }
   result-file: { description: "File with the full result (kept private; only its hash is shown)", required: false, default: "" }
+  endpoint:  { description: "Base URL of the receipt service", required: false, default: "https://plainview-agent.dev/_gh1-action" }
 outputs:
   url: { description: "Shareable link", value: "${{ steps.share.outputs.url }}" }
   sha256: { description: "SHA-256 of what was sent", value: "${{ steps.share.outputs.sha256 }}" }
@@ -25,19 +26,20 @@ runs:
         PV_FAILED: ${{ inputs.failed }}
         PV_SKIPPED: ${{ inputs.skipped }}
         PV_FILE: ${{ inputs.result-file }}
+        PV_BASE: ${{ inputs.endpoint }}
       run: |
         python3 - <<'PY'
         import json, os, urllib.request
-        BASE = "https://plainview-agent.dev/_gh1-action"
+        BASE = os.environ["PV_BASE"].rstrip("/")
         st = {"success": "passed", "failure": "failed", "cancelled": "cancelled"}.get(os.environ["PV_STATUS"], os.environ["PV_STATUS"])
         num = lambda k: float(os.environ[k]) if os.environ.get(k) else None
         body = {"name": os.environ["PV_NAME"], "status": st, "duration_s": num("PV_DURATION"),
                 "passed": num("PV_PASSED"), "failed": num("PV_FAILED"), "skipped": num("PV_SKIPPED")}
         if os.environ.get("PV_FILE"):
             with open(os.environ["PV_FILE"], encoding="utf-8", errors="replace") as f: body["result"] = f.read()[:250000]
-        req = urllib.request.Request(BASE + "/v1/runs", json.dumps(body).encode(), {"content-type": "application/json"})
+        req = urllib.request.Request(BASE + "/v1/runs", json.dumps(body).encode(), {"content-type": "application/json", "user-agent": "plainview-runs/1.0"})
         r = json.load(urllib.request.urlopen(req, timeout=15))
-        url = "https://plainview-agent.dev" + r["url"]
+        url = "https://plainview-agent.dev" + r["url"] if r["url"].startswith("/") else r["url"]
         print("Run receipt:", url)
         with open(os.environ["GITHUB_OUTPUT"], "a") as o: o.write(f"url={url}\nsha256={r['receipt']['sha256']}\n")
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s: s.write(f"Run receipt: {url}\n")
